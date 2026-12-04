@@ -101,6 +101,10 @@ object Config {
 
     val commands = JsonObject.fromIterable(
       List(
+        // Runs on the host, so it doesn't use combineCommands' in-container logging
+        "initializeCommand" -> Some(
+          s"docker pull $fixedImage || echo 'Failed to pull $fixedImage'"
+        ),
         "onCreateCommand" -> combineCommands(
           config.onCreateCommand,
           s"/var/log/$onCreateLogName"
