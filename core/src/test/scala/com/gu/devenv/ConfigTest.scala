@@ -225,6 +225,24 @@ class ConfigTest
         List("--shm-size=4g")
       )
     }
+
+    "pulls the default image in an initializeCommand" in {
+      val (userJson, sharedJson) = Config.generateConfigs(
+        ProjectConfig("test"),
+        Some(UserConfig.empty),
+        ResolvedModules.empty,
+        None
+      )
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(
+        s"docker pull ${Config.fixedImage} || echo 'Failed to pull ${Config.fixedImage}'"
+      )
+    }
+
   }
 
   "combineCommands" - {
