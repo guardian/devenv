@@ -101,10 +101,6 @@ object Config {
 
     val commands = JsonObject.fromIterable(
       List(
-        // Runs on the host, so it doesn't use combineCommands' in-container logging
-        "initializeCommand" -> Some(
-          s"docker pull $fixedImage || echo 'Failed to pull $fixedImage'"
-        ),
         "onCreateCommand" -> combineCommands(
           config.onCreateCommand,
           s"/var/log/$onCreateLogName"
@@ -180,9 +176,28 @@ object Config {
     val sharedJson         = Config.configAsJson(projectConfig, modules)
     val resolvedUserJson   = escapeHatch.fold(userJson)(userJson.deepMerge)
     val resolvedSharedJson = escapeHatch.fold(sharedJson)(sharedJson.deepMerge)
+    val finalUserJson      = withDefaultInitializeCommand(resolvedUserJson)
+    val finalSharedJson    = withDefaultInitializeCommand(resolvedSharedJson)
 
-    (resolvedUserJson.spaces2, resolvedSharedJson.spaces2)
+    (finalUserJson.spaces2, finalSharedJson.spaces2)
   }
+
+  /** Defaults `initializeCommand` to pulling the final `image`, after the escape hatch is applied.
+    *
+    * An escape hatch `initializeCommand` wins. This runs on the host, so it doesn't use the
+    * in-container logging from [[combineCommands]].
+    */
+  private[devenv] def withDefaultInitializeCommand(json: Json): Json =
+    json.hcursor
+      .downField("image")
+      .as[String]
+      .toOption
+      .fold(json)(image =>
+        Json.obj("initializeCommand" -> pullImageCommand(image).asJson).deepMerge(json)
+      )
+
+  private[devenv] def pullImageCommand(image: String): String =
+    s"docker pull $image || echo 'Failed to pull $image'"
 
   /** Compares the expected devcontainer.json content with the actual discovered content.
     *
