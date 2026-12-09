@@ -190,8 +190,8 @@ object Command {
 
   private val blue                                       = "\\033[1;34m[setup]"
   private val green                                      = "\\033[1;32m[setup]"
-  private val red                                        = "\\033[1;31m[setup]"
-  private val reset                                      = "\\033[0m"
+  private[devenv] val red                                = "\\033[1;31m[setup]"
+  private[devenv] val reset                              = "\\033[0m"
   def renderCommandWithLogging(command: Command): String = {
     val l = command.logLine
       .map(_.replaceAll("[^a-zA-Z0-9._]", "")) // sanitize
