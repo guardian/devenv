@@ -1,5 +1,5 @@
 {
-  "initializeCommand" : "docker pull mcr.microsoft.com/devcontainers/base:ubuntu26.04 || printf \"\\033[1;31m[setup] Failed to pull mcr.microsoft.com/devcontainers/base:ubuntu26.04\\033[0m\\n\"",
+  "initializeCommand" : "docker pull mcr.microsoft.com/devcontainers/base:ubuntu26.04 || true",
   "name" : "devenv",
   "customizations" : {
     "vscode" : {
