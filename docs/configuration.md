@@ -47,6 +47,12 @@ tools such as headless browsers. Devenv does this by adding `--shm-size=512m` to
 choose a different size by adding its own `--shm-size` switch to `runArgs`, in which case devenv leaves the project's
 `runArgs` unchanged. Setting `runArgs` in the escape hatch replaces the whole list, including the default.
 
+Devenv also sets `initializeCommand` to run `docker pull <image>` on the host before the container is created, so the
+container uses an up-to-date image. The image is read from the final config, so an escape hatch `image` is pulled
+instead of the default. If the pull fails, for example when offline, the locally cached image is used. If the escape
+hatch sets `initializeCommand`, the pull is added to it. A string command runs first and is followed by the pull. The
+array and object forms are turned into the object form, with the pull running in parallel as `pullImage`.
+
 Apart from shared memory, containers use the container runtime's default resource allocation unless the project
 explicitly sets resource limits through `runArgs` or the escape hatch. With Docker Desktop, containers share the CPU
 and memory allocated to Docker Desktop in its Resources settings.

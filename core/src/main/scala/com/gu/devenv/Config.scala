@@ -6,7 +6,7 @@ import io.circe.generic.extras.Configuration
 import io.circe.generic.extras.auto.*
 import io.circe.syntax.*
 import io.circe.yaml.scalayaml.parser
-import io.circe.{Json, JsonObject}
+import io.circe.{Decoder, Json, JsonObject}
 
 import java.nio.file.Path
 import scala.util.Try
@@ -180,9 +180,53 @@ object Config {
     val sharedJson         = Config.configAsJson(projectConfig, modules)
     val resolvedUserJson   = escapeHatch.fold(userJson)(userJson.deepMerge)
     val resolvedSharedJson = escapeHatch.fold(sharedJson)(sharedJson.deepMerge)
+    val finalUserJson      = Config.postProcessing(resolvedUserJson)
+    val finalSharedJson    = Config.postProcessing(resolvedSharedJson)
 
-    (resolvedUserJson.spaces2, resolvedSharedJson.spaces2)
+    (finalUserJson.spaces2, finalSharedJson.spaces2)
   }
+
+  /** Changes to the final JSON, after the escape hatch is applied. */
+  private[devenv] def postProcessing(json: Json): Json =
+    withDefaultInitializeCommand(json).getOrElse(json)
+
+  /** Adds pulling the final `image` to `initializeCommand`, after the escape hatch is applied.
+    *
+    * The pull is appended to any escape hatch `initializeCommand`. This runs on the host, so it
+    * doesn't use the in-container logging from [[combineCommands]].
+    */
+  private[devenv] def withDefaultInitializeCommand(json: Json): Decoder.Result[Json] =
+    for {
+      image             <- json.hcursor.downField("image").as[String]
+      initializeCommand <- json.hcursor.downField("initializeCommand").as[Option[LifecycleCommand]]
+      pullImage = pullImageCommand(image)
+    } yield json.deepMerge(
+      Json.obj("initializeCommand" -> appendCommand(initializeCommand, pullImage))
+    )
+
+  private[devenv] def pullImageCommand(image: String): String =
+    s"docker pull $image || true"
+
+  /** The forms the devcontainer spec allows for lifecycle commands such as `initializeCommand`. */
+  private type LifecycleCommand = String | List[String] | JsonObject
+
+  private given Decoder[LifecycleCommand] =
+    Decoder[String]
+      .map[LifecycleCommand](identity)
+      .or(Decoder[List[String]].map[LifecycleCommand](identity))
+      .or(Decoder[JsonObject].map[LifecycleCommand](identity))
+
+  /** A string command runs before `command`. The array and object forms can't be chained in a
+    * shell, so they become object form, which runs `command` in parallel.
+    */
+  private def appendCommand(existing: Option[LifecycleCommand], command: String): Json =
+    existing match {
+      case None                         => Json.fromString(command)
+      case Some(existing: String)       => Json.fromString(s"$existing && ($command)")
+      case Some(existing: List[String]) =>
+        Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
+      case Some(existing: JsonObject) => existing.add("pullImage", Json.fromString(command)).asJson
+    }
 
   /** Compares the expected devcontainer.json content with the actual discovered content.
     *

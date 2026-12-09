@@ -3,6 +3,7 @@ package com.gu.devenv
 import com.gu.devenv.modules.Modules.ResolvedModules
 import io.circe.Json
 import io.circe.parser.parse
+import io.circe.syntax.*
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.{OptionValues, TryValues}
@@ -234,6 +235,124 @@ class ConfigTest
       } parse(json).toOption.value.hcursor.downField("runArgs").as[List[String]] shouldBe Right(
         List("--shm-size=4g")
       )
+    }
+
+  }
+
+  "initializeCommand" - {
+    val defaultPull = Config.pullImageCommand(Config.fixedImage)
+    val examplePull = Config.pullImageCommand("example/image:1")
+
+    "pulls the default image without an escape hatch" in {
+      val (userJson, sharedJson) = Config.generateConfigs(
+        ProjectConfig("test"),
+        Some(UserConfig.empty),
+        ResolvedModules.empty,
+        None
+      )
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(defaultPull)
+    }
+
+    "pulls the escape hatch image" in {
+      val escapeHatch            = Json.obj("image" -> Json.fromString("example/image:1"))
+      val (userJson, sharedJson) = Config.generateConfigs(
+        ProjectConfig("test"),
+        Some(UserConfig.empty),
+        ResolvedModules.empty,
+        Some(escapeHatch)
+      )
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(examplePull)
+    }
+
+    "appends pulling the escape hatch image to the escape hatch initializeCommand" in {
+      val escapeHatch = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> Json.fromString("echo hello")
+      )
+      val (userJson, sharedJson) = Config.generateConfigs(
+        ProjectConfig("test"),
+        Some(UserConfig.empty),
+        ResolvedModules.empty,
+        Some(escapeHatch)
+      )
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(s"echo hello && ($examplePull)")
+    }
+
+    "appends pulling the default image to the escape hatch initializeCommand" in {
+      val escapeHatch            = Json.obj("initializeCommand" -> Json.fromString("echo hello"))
+      val (userJson, sharedJson) = Config.generateConfigs(
+        ProjectConfig("test"),
+        Some(UserConfig.empty),
+        ResolvedModules.empty,
+        Some(escapeHatch)
+      )
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(s"echo hello && ($defaultPull)")
+    }
+  }
+
+  "withDefaultInitializeCommand" - {
+    val pull = Config.pullImageCommand("example/image:1")
+
+    "runs the pull in parallel with an array initializeCommand" in {
+      val json = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> List("echo", "hello").asJson
+      )
+      Config
+        .withDefaultInitializeCommand(json)
+        .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
+        Json.obj(
+          "escapeHatch" -> List("echo", "hello").asJson,
+          "pullImage"   -> Json.fromString(pull)
+        )
+      )
+    }
+
+    "runs the pull in parallel with an object initializeCommand" in {
+      val json = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> Json.obj("hello" -> Json.fromString("echo hello"))
+      )
+      Config
+        .withDefaultInitializeCommand(json)
+        .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
+        Json.obj(
+          "hello"     -> Json.fromString("echo hello"),
+          "pullImage" -> Json.fromString(pull)
+        )
+      )
+    }
+
+    "fails when there is no image" in {
+      val json = Json.obj("name" -> Json.fromString("test"))
+      Config.withDefaultInitializeCommand(json).isLeft shouldBe true
+    }
+  }
+
+  "postProcessing" - {
+    "leaves the JSON unchanged when there is no image" in {
+      val json = Json.obj("name" -> Json.fromString("test"))
+      Config.postProcessing(json) shouldBe json
     }
   }
 
