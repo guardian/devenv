@@ -23,7 +23,7 @@ val cliJvmOptions = Seq(
 
 // shared library versions
 val circeVersion         = "0.14.17"
-val sttpVersion          = "4.1.1"
+val sttpVersion          = "4.1.4"
 val scalatestVersion     = "3.2.20"
 val scalaCheckVersion    = "1.20.0"
 val scalatestPlusVersion = "3.2.20.0"
