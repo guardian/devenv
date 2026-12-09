@@ -201,7 +201,7 @@ object Config {
     )
 
   private[devenv] def pullImageCommand(image: String): String =
-    s"""docker pull $image || printf "${Command.red} Failed to pull $image${Command.reset}\\n""""
+    s"docker pull $image || true"
 
   /** The forms the devcontainer spec allows for lifecycle commands such as `initializeCommand`. */
   private type LifecycleCommand = String | List[String] | JsonObject
