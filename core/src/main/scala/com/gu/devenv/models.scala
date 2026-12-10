@@ -288,9 +288,15 @@ case class InitResult(
     readmeStatus: FileSystemStatus
 )
 
+enum UserDevcontainerStatus {
+  case Written(status: FileSystemStatus)
+  case UpdatedWithoutUserConfig
+  case Skipped
+}
+
 enum GenerateResult(val successful: Boolean) {
   case Success(
-      userDevcontainerStatus: FileSystemStatus,
+      userDevcontainerStatus: UserDevcontainerStatus,
       sharedDevcontainerStatus: FileSystemStatus
   ) extends GenerateResult(successful = true)
 

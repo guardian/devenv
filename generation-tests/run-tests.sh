@@ -141,35 +141,6 @@ else
 fi
 
 # Check generated files
-if [ -f ".devcontainer/user/devcontainer.json" ]; then
-    pass "Generated user/devcontainer.json"
-
-    # Validate JSON
-    if jq empty ".devcontainer/user/devcontainer.json" 2>/dev/null; then
-        pass "user/devcontainer.json is valid JSON"
-    else
-        fail "user/devcontainer.json is invalid JSON" ""
-    fi
-
-    # Check for module contributions
-    # The mise module embeds its setup script as a base64-encoded blob, so we check for the
-    # VS Code extension it contributes (hverlin.mise-vscode) rather than the script contents.
-    if grep -q "hverlin.mise-vscode" ".devcontainer/user/devcontainer.json"; then
-        pass "mise module included in user config"
-    else
-        fail "mise module missing from user config" ""
-    fi
-
-    # Check for project content
-    if grep -q "Generation Test Project" ".devcontainer/user/devcontainer.json"; then
-        pass "Project name present in user config"
-    else
-        fail "Project name missing from user config" ""
-    fi
-else
-    fail "Missing user/devcontainer.json" ""
-fi
-
 if [ -f ".devcontainer/shared/devcontainer.json" ]; then
     pass "Generated shared/devcontainer.json"
 
@@ -178,6 +149,22 @@ if [ -f ".devcontainer/shared/devcontainer.json" ]; then
         pass "shared/devcontainer.json is valid JSON"
     else
         fail "shared/devcontainer.json is invalid JSON" ""
+    fi
+
+    # Check for module contributions
+    # The mise module embeds its setup script as a base64-encoded blob, so we check for the
+    # VS Code extension it contributes (hverlin.mise-vscode) rather than the script contents.
+    if grep -q "hverlin.mise-vscode" ".devcontainer/shared/devcontainer.json"; then
+        pass "mise module included in shared config"
+    else
+        fail "mise module missing from shared config" ""
+    fi
+
+    # Check for project content
+    if grep -q "Generation Test Project" ".devcontainer/shared/devcontainer.json"; then
+        pass "Project name present in shared config"
+    else
+        fail "Project name missing from shared config" ""
     fi
 else
     fail "Missing shared/devcontainer.json" ""
@@ -212,19 +199,6 @@ else
 fi
 
 # Check that files were generated
-if [ -f ".devcontainer/user/devcontainer.json" ]; then
-    pass "Generated user/devcontainer.json"
-
-    # Check for project plugins
-    if grep -q "dbaeumer.vscode-eslint" ".devcontainer/user/devcontainer.json"; then
-        pass "Project plugin present in user config"
-    else
-        fail "Project plugin missing from user config" ""
-    fi
-else
-    fail "Missing user/devcontainer.json" ""
-fi
-
 if [ -f ".devcontainer/shared/devcontainer.json" ]; then
     pass "Generated shared/devcontainer.json"
 

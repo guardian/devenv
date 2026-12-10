@@ -28,7 +28,6 @@ class GithubCopilotModuleTest extends AnyFreeSpec with Matchers with Devcontaine
           fail(s"Generation failed: $error")
         case Right(_) =>
           Files.exists(workspace.resolve(".devcontainer/shared/devcontainer.json")) shouldBe true
-          Files.exists(workspace.resolve(".devcontainer/user/devcontainer.json")) shouldBe true
       }
     }
 

@@ -4,7 +4,7 @@ import cats.syntax.all.*
 import com.gu.devenv.Filesystem.FileSystemStatus
 import com.gu.devenv.integration.IntegrationTestHelpers.*
 import com.gu.devenv.modules.Modules.ModuleResolutionError
-import com.gu.devenv.{Devenv, GenerateResult}
+import com.gu.devenv.{Devenv, GenerateResult, UserDevcontainerStatus}
 import io.circe.parser.*
 import org.scalatest.TryValues
 import org.scalatest.freespec.AnyFreeSpec
@@ -70,7 +70,7 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
     }
 
     "generating a basic project config" - {
-      "should create both devcontainer.json files" in
+      "should create only the shared devcontainer.json file" in
         (tempDir, tempDir, testModules).tupled.run { (rootDir, userConfigDir, modules) =>
           val devcontainerDir = rootDir.resolve(".devcontainer")
 
@@ -83,12 +83,12 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
 
           result match {
             case GenerateResult.Success(userStatus, sharedStatus) =>
-              userStatus shouldBe FileSystemStatus.Created
+              userStatus shouldBe UserDevcontainerStatus.Skipped
               sharedStatus shouldBe FileSystemStatus.Created
             case _ => fail("Expected Success result")
           }
 
-          Files.exists(devcontainerDir.resolve("user/devcontainer.json")) shouldBe true
+          Files.exists(devcontainerDir.resolve("user/devcontainer.json")) shouldBe false
           Files.exists(devcontainerDir.resolve("shared/devcontainer.json")) shouldBe true
         }
 
@@ -101,10 +101,8 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
 
           Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
 
-          val userJson   = Files.readString(devcontainerDir.resolve("user/devcontainer.json"))
           val sharedJson = Files.readString(devcontainerDir.resolve("shared/devcontainer.json"))
 
-          parse(userJson).isRight shouldBe true
           parse(sharedJson).isRight shouldBe true
         }
 
@@ -117,10 +115,8 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
 
           Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
 
-          val userJson   = Files.readString(devcontainerDir.resolve("user/devcontainer.json"))
           val sharedJson = Files.readString(devcontainerDir.resolve("shared/devcontainer.json"))
 
-          userJson should include("\"My Test Project\"")
           sharedJson should include("\"My Test Project\"")
         }
 
@@ -134,7 +130,7 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
           // First generation
           Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
 
-          val firstUserJson = Files.readString(devcontainerDir.resolve("user/devcontainer.json"))
+          val firstJson = Files.readString(devcontainerDir.resolve("shared/devcontainer.json"))
 
           // Update the project config
           val updatedConfig =
@@ -146,16 +142,37 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
 
           result match {
             case GenerateResult.Success(userStatus, sharedStatus) =>
-              userStatus shouldBe FileSystemStatus.AlreadyExists
+              userStatus shouldBe UserDevcontainerStatus.Skipped
               sharedStatus shouldBe FileSystemStatus.AlreadyExists
             case _ => fail("Expected Success result")
           }
 
-          // Verify the files were actually updated with new content
-          val secondUserJson = Files.readString(devcontainerDir.resolve("user/devcontainer.json"))
-          secondUserJson should include("Updated Project Name")
-          secondUserJson should not include "My Test Project"
-          firstUserJson should not equal secondUserJson
+          // Verify the file was actually updated with new content
+          val secondJson = Files.readString(devcontainerDir.resolve("shared/devcontainer.json"))
+          secondJson should include("Updated Project Name")
+          secondJson should not include "My Test Project"
+          firstJson should not equal secondJson
+        }
+
+      "should keep an existing user devcontainer file up to date" in
+        (tempDir, tempDir, testModules).tupled.run { (rootDir, userConfigDir, modules) =>
+          val devcontainerDir = rootDir.resolve(".devcontainer")
+          val userFile        = devcontainerDir.resolve("user/devcontainer.json")
+
+          Devenv.init(devcontainerDir, modules).success.value
+          Files.writeString(devcontainerDir.resolve("devenv.yaml"), basicProjectConfig)
+          Files.createDirectories(userFile.getParent)
+          Files.writeString(userFile, "{}")
+
+          val result = Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
+
+          result shouldBe GenerateResult.Success(
+            UserDevcontainerStatus.UpdatedWithoutUserConfig,
+            FileSystemStatus.Created
+          )
+
+          Files.readString(userFile) shouldBe
+            Files.readString(devcontainerDir.resolve("shared/devcontainer.json"))
         }
     }
 
@@ -168,7 +185,12 @@ class GenerateIntegrationTest extends AnyFreeSpec with Matchers with TryValues {
           Files.writeString(devcontainerDir.resolve("devenv.yaml"), projectConfigWithPlugins)
           Files.writeString(userConfigDir.resolve("devenv.yaml"), userConfigWithPlugins)
 
-          Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
+          val result = Devenv.generate(devcontainerDir, userConfigDir, modules).success.value
+
+          result shouldBe GenerateResult.Success(
+            UserDevcontainerStatus.Written(FileSystemStatus.Created),
+            FileSystemStatus.Created
+          )
 
           val userJson = Files.readString(devcontainerDir.resolve("user/devcontainer.json"))
 
