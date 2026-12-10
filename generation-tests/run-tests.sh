@@ -97,18 +97,6 @@ else
     fail "Missing .devcontainer directory" ""
 fi
 
-if [ -d ".devcontainer/user" ]; then
-    pass "Created .devcontainer/user directory"
-else
-    fail "Missing .devcontainer/user directory" ""
-fi
-
-if [ -d ".devcontainer/shared" ]; then
-    pass "Created .devcontainer/shared directory"
-else
-    fail "Missing .devcontainer/shared directory" ""
-fi
-
 if [ -f ".devcontainer/devenv.yaml" ]; then
     pass "Created devenv.yaml"
     if grep -q "CHANGE_ME" ".devcontainer/devenv.yaml"; then

@@ -89,8 +89,6 @@ object Output {
        |    Writes:  .devcontainer/devenv.yaml        (project config template)
        |             .devcontainer/.gitignore         (excludes user/ directory)
        |             .devcontainer/README.md          (usage guidance)
-       |             .devcontainer/shared/            (directory, populated by 'generate')
-       |             .devcontainer/user/              (directory, populated by 'generate')
        |
        |  ${formatter.command("generate")}
        |    Generates devcontainer.json files from the current devenv configuration.
@@ -276,8 +274,6 @@ object Output {
   private def buildInitTable(result: InitResult)(using OutputFormatter): Str = {
     val rows = List(
       (".devcontainer/", formatInitStatus(result.devcontainerStatus)),
-      (".devcontainer/user/", formatInitStatus(result.userStatus)),
-      (".devcontainer/shared/", formatInitStatus(result.sharedStatus)),
       (
         ".devcontainer/.gitignore",
         formatGitignoreStatus(result.gitignoreStatus)

@@ -261,9 +261,7 @@ case class Dotfiles(
 
 case class DevEnvPaths(
     devcontainerDir: Path,
-    userDir: Path,
     userDevcontainerFile: Path,
-    sharedDir: Path,
     sharedDevcontainerFile: Path,
     gitignoreFile: Path,
     devenvFile: Path,
@@ -285,8 +283,6 @@ case class FileDiff(
 
 case class InitResult(
     devcontainerStatus: FileSystemStatus,
-    userStatus: FileSystemStatus,
-    sharedStatus: FileSystemStatus,
     gitignoreStatus: GitignoreStatus,
     devenvStatus: FileSystemStatus,
     readmeStatus: FileSystemStatus

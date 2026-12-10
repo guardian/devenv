@@ -49,8 +49,6 @@ class OutputFormatterTest extends AnyFreeSpec with Matchers with TableDrivenProp
     "renders an initialization result as plain text" in {
       val result = InitResult(
         devcontainerStatus = FileSystemStatus.Created,
-        userStatus = FileSystemStatus.AlreadyExists,
-        sharedStatus = FileSystemStatus.Created,
         gitignoreStatus = GitignoreStatus.Updated,
         devenvStatus = FileSystemStatus.Created,
         readmeStatus = FileSystemStatus.AlreadyExists

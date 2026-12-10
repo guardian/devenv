@@ -16,9 +16,7 @@ object Devenv {
     *
     * The provided path is treated as the root .devcontainer directory where the following will be
     * created:
-    *   - user/ (for user-specific devcontainer with merged preferences)
-    *   - shared/ (for project-specific devcontainer that can be checked in)
-    *   - .gitignore (to exclude user directory)
+    *   - .gitignore (to exclude the user directory created by generate)
     *   - devenv.yaml (a 'blank' project-specific configuration file)
     */
   def init(devcontainerDir: Path, modules: List[Module]): Try[InitResult] = {
@@ -28,15 +26,11 @@ object Devenv {
       devcontainerStatus <- Filesystem.createDirIfNotExists(
         devEnvPaths.devcontainerDir
       )
-      userStatus      <- Filesystem.createDirIfNotExists(devEnvPaths.userDir)
-      sharedStatus    <- Filesystem.createDirIfNotExists(devEnvPaths.sharedDir)
       gitignoreStatus <- Filesystem.setupGitignore(devEnvPaths.gitignoreFile)
       devenvStatus    <- Filesystem.setupDevenv(devEnvPaths.devenvFile, modules)
       readmeStatus    <- Filesystem.setupReadme(devEnvPaths.readmeFile)
     } yield InitResult(
       devcontainerStatus,
-      userStatus,
-      sharedStatus,
       gitignoreStatus,
       devenvStatus,
       readmeStatus
