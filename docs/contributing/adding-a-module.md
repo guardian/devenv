@@ -42,11 +42,11 @@ values always take precedence.
 
 There are currently three implementation patterns in use, in increasing order of complexity:
 
-| Pattern                         | Example          | When to use                                      |
-|---------------------------------|------------------|--------------------------------------------------|
-| Plain `val`                     | `node.scala`     | Plugins only; no script, no dynamic config       |
-| `def` returning `Try[Module]`   | `mise.scala`     | Requires a shell script loaded from resources    |
-| `def` with mounts + env vars    | `scala.scala`    | Script plus parameterised mounts and env vars    |
+| Pattern                         | Example                | When to use                                      |
+|---------------------------------|------------------------|--------------------------------------------------|
+| Plain `val`                     | `dockerInDocker.scala` | No script, no dynamic config                     |
+| `def` returning `Try[Module]`   | `mise.scala`           | Requires a shell script loaded from resources    |
+| `def` with mounts + env vars    | `scala.scala`          | Script plus parameterised mounts and env vars    |
 
 ---
 
@@ -196,7 +196,6 @@ def builtInModules(moduleConfig: ModuleConfig): Try[List[Module]] =
     miseModule,
     dockerInDocker,
     scalaModule,
-    nodeLang,
     myTool       // add here
   )
 ```
@@ -213,7 +212,6 @@ def builtInModules(moduleConfig: ModuleConfig): Try[List[Module]] =
     miseModule,
     dockerInDocker,
     scalaModule,
-    nodeLang,
     myToolModule               // and include here
   )
 ```

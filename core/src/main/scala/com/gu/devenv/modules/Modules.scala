@@ -27,12 +27,13 @@ object Modules {
     for {
       miseModule          <- mise
       scalaModule         <- scalaLang(moduleConfig.mountKey)
+      nodeModule          <- nodeLang
       githubCopilotModule <- githubCopilot
     } yield List(
       miseModule,
       dockerInDocker,
       scalaModule,
-      nodeLang,
+      nodeModule,
       githubCopilotModule
     )
 
