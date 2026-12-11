@@ -166,6 +166,7 @@ list.
 - **`scala`** - Adds IDE plugins for Scala development (Scala plugin for both VS Code and IntelliJ) _and_ mounts docker
   volumes to provide persistent ivy and coursier caches. Disabled by default.
 - **`node`** - Sets up the container for Node projects. Disabled by default. Requires the `mise` module.
+  - Installs Node.js with mise (reading `.nvmrc` or `.node-version` if present)
   - Adds the NodeJS plugin for IntelliJ 
   - Mounts a docker volume for the project's root `node_modules`, so the container has its own copy.
     Only needed for VS Code, where project files are shared between the container and host.
