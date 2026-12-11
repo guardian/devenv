@@ -10,21 +10,16 @@ import scala.util.{Try, Using}
 object Filesystem {
   val PLACEHOLDER_PROJECT_NAME = "CHANGE_ME"
 
-  def resolveDevenvPaths(devcontainerDir: Path): DevEnvPaths = {
-    val userDir   = devcontainerDir.resolve("user")
-    val sharedDir = devcontainerDir.resolve("shared")
+  def resolveDevenvPaths(devcontainerDir: Path): DevEnvPaths =
     DevEnvPaths(
       devcontainerDir = devcontainerDir,
-      userDir = userDir,
-      userDevcontainerFile = userDir.resolve("devcontainer.json"),
-      sharedDir = sharedDir,
-      sharedDevcontainerFile = sharedDir.resolve("devcontainer.json"),
+      userDevcontainerFile = devcontainerDir.resolve("user/devcontainer.json"),
+      sharedDevcontainerFile = devcontainerDir.resolve("shared/devcontainer.json"),
       gitignoreFile = devcontainerDir.resolve(".gitignore"),
       devenvFile = devcontainerDir.resolve("devenv.yaml"),
       readmeFile = devcontainerDir.resolve("README.md"),
       escapeHatch = devcontainerDir.resolve("escapehatch.json")
     )
-  }
 
   def resolveUserConfigPaths(root: Path): UserConfigPaths =
     UserConfigPaths(

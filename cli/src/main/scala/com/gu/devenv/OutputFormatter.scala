@@ -5,7 +5,9 @@ import fansi.{Bold, Color, Str}
 /** Formatting conventions:
   *   - Filenames/paths: Cyan
   *   - Commands: Bold Cyan
-  *   - Status: Green (success), Light Gray (neutral), Red (error), Yellow (warning)
+  *   - Status: Green (success), Light Gray (neutral), Dark Gray (muted), Red (error), Yellow
+  *     (warning)
+  *   - Secondary detail: Dim
   *   - Code snippets: Bold Green
   *   - Section headings: Bold White
   *   - Warning/Error headings: Bold Yellow / Bold Red
@@ -20,6 +22,8 @@ trait OutputFormatter {
   final def emphasis(value: Str): Str       = Bold.On(value)
   final def success(value: Str): Str        = Color.Green(value)
   final def neutral(value: Str): Str        = Color.LightGray(value)
+  final def muted(value: Str): Str          = Color.DarkGray(value)
+  final def dim(value: Str): Str            = Bold.Faint(value)
   final def warning(value: Str): Str        = Color.Yellow(value)
   final def error(value: Str): Str          = Color.Red(value)
   final def validCode(value: Str): Str      = Bold.On(Color.Green(value))

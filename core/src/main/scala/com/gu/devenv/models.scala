@@ -261,9 +261,7 @@ case class Dotfiles(
 
 case class DevEnvPaths(
     devcontainerDir: Path,
-    userDir: Path,
     userDevcontainerFile: Path,
-    sharedDir: Path,
     sharedDevcontainerFile: Path,
     gitignoreFile: Path,
     devenvFile: Path,
@@ -285,16 +283,20 @@ case class FileDiff(
 
 case class InitResult(
     devcontainerStatus: FileSystemStatus,
-    userStatus: FileSystemStatus,
-    sharedStatus: FileSystemStatus,
     gitignoreStatus: GitignoreStatus,
     devenvStatus: FileSystemStatus,
     readmeStatus: FileSystemStatus
 )
 
+enum UserDevcontainerStatus {
+  case Written(status: FileSystemStatus)
+  case UpdatedWithoutUserConfig
+  case Skipped
+}
+
 enum GenerateResult(val successful: Boolean) {
   case Success(
-      userDevcontainerStatus: FileSystemStatus,
+      userDevcontainerStatus: UserDevcontainerStatus,
       sharedDevcontainerStatus: FileSystemStatus
   ) extends GenerateResult(successful = true)
 

@@ -23,7 +23,7 @@ object Output {
     result match {
       case GenerateResult.Success(userStatus, sharedStatus) =>
         val table     = buildGenerateTable(userStatus, sharedStatus)
-        val nextSteps = buildGenerateNextSteps()
+        val nextSteps = buildGenerateNextSteps(userStatus)
         s"""$table
            |
            |$nextSteps""".stripMargin
@@ -89,8 +89,6 @@ object Output {
        |    Writes:  .devcontainer/devenv.yaml        (project config template)
        |             .devcontainer/.gitignore         (excludes user/ directory)
        |             .devcontainer/README.md          (usage guidance)
-       |             .devcontainer/shared/            (directory, populated by 'generate')
-       |             .devcontainer/user/              (directory, populated by 'generate')
        |
        |  ${formatter.command("generate")}
        |    Generates devcontainer.json files from the current devenv configuration.
@@ -98,7 +96,7 @@ object Output {
        |    Reads:   .devcontainer/devenv.yaml        (project config, required)
        |             ~/.config/devenv/devenv.yaml     (user config, optional)
        |    Writes:  .devcontainer/shared/devcontainer.json  (project-only, check in)
-       |             .devcontainer/user/devcontainer.json    (merged with user prefs)
+       |             .devcontainer/user/devcontainer.json    (merged with user prefs, if a user config exists)
        |
        |  ${formatter.command("check")}
        |    Verifies that the saved devcontainer.json files match what 'generate'
@@ -276,8 +274,6 @@ object Output {
   private def buildInitTable(result: InitResult)(using OutputFormatter): Str = {
     val rows = List(
       (".devcontainer/", formatInitStatus(result.devcontainerStatus)),
-      (".devcontainer/user/", formatInitStatus(result.userStatus)),
-      (".devcontainer/shared/", formatInitStatus(result.sharedStatus)),
       (
         ".devcontainer/.gitignore",
         formatGitignoreStatus(result.gitignoreStatus)
@@ -298,13 +294,13 @@ object Output {
   // Generate message builders (called by generateResultMessage)
 
   private def buildGenerateTable(
-      userDevcontainerStatus: FileSystemStatus,
+      userDevcontainerStatus: UserDevcontainerStatus,
       sharedDevcontainerStatus: FileSystemStatus
   )(using OutputFormatter): Str = {
     val rows = List(
       (
         ".devcontainer/user/devcontainer.json",
-        formatGenerateStatus(userDevcontainerStatus)
+        formatUserGenerateStatus(userDevcontainerStatus)
       ),
       (
         ".devcontainer/shared/devcontainer.json",
@@ -382,10 +378,28 @@ object Output {
     // format: on
   }
 
-  private def buildGenerateNextSteps()(using formatter: OutputFormatter): Str =
-    s"""${formatter.sectionHeading("You can now:")}
-       |  • Open the project in your IDE and reopen in container
-       |  • Use the shared config for cloud-based development""".stripMargin
+  private def buildGenerateNextSteps(
+      userDevcontainerStatus: UserDevcontainerStatus
+  )(using formatter: OutputFormatter): Str = {
+    val nextSteps =
+      s"""${formatter.sectionHeading("You can now:")}
+         |  • Open the project in your IDE and reopen in container
+         |  • Use the shared config for cloud-based development""".stripMargin
+
+    userDevcontainerStatus match {
+      case UserDevcontainerStatus.UpdatedWithoutUserConfig =>
+        // format: off
+        s"""$nextSteps
+           |
+           |${formatter.sectionHeading("Note:")}
+           |  You have no user config at ${formatter.filename("~/.config/devenv/devenv.yaml")}, so
+           |  ${formatter.filename(".devcontainer/user/devcontainer.json")} is the same as the shared config.
+           |  You can delete ${formatter.filename(".devcontainer/user/")} and use the shared config instead.""".stripMargin
+        // format: on
+      case _ =>
+        nextSteps
+    }
+  }
 
   // Check message builders (called by checkResultMessage)
 
@@ -407,7 +421,7 @@ object Output {
         val status =
           s"""${formatter.success("devcontainer files match the current configuration.")}
              |
-             |${formatter.neutral("Note:")}
+             |${formatter.sectionHeading("Note:")}
              |  The user devcontainer file is missing but was not checked
              |  because there is no user configuration.
              |
@@ -470,16 +484,16 @@ object Output {
 
   private def buildTable(
       title: String,
-      rows: List[(String, (String, Str, Str => Str))],
+      rows: List[(String, (String, Str))],
       pathPadding: Int
   )(using formatter: OutputFormatter): Str = {
     val header  = formatter.sectionHeading(title)
     val divider = formatter.sectionDivider("━" * 60)
 
     val tableRows = rows
-      .map { case (path, (emoji, text, colorFn)) =>
+      .map { case (path, (emoji, status)) =>
         val paddedPath = path.padTo(pathPadding, ' ')
-        Str(s"  ${Str(emoji)} ${formatter.filename(paddedPath)} ${colorFn(text)}")
+        Str(s"  ${Str(emoji)} ${formatter.filename(paddedPath)} $status")
       }
     val tableRowsOutput = Str.join(tableRows, Str("\n"))
 
@@ -493,39 +507,51 @@ object Output {
 
   private def formatInitStatus(
       status: Filesystem.FileSystemStatus
-  )(using formatter: OutputFormatter): (String, Str, Str => Str) = {
+  )(using formatter: OutputFormatter): (String, Str) = {
     import Filesystem.FileSystemStatus
     status match {
       case FileSystemStatus.Created =>
-        ("✅", "Created", formatter.success)
+        ("✅", formatter.success("Created"))
       case FileSystemStatus.AlreadyExists =>
-        ("⚪", "Already exists", formatter.neutral)
+        ("⚪", formatter.neutral("Already exists"))
     }
   }
 
   private def formatGitignoreStatus(
       status: Filesystem.GitignoreStatus
-  )(using formatter: OutputFormatter): (String, Str, Str => Str) = {
+  )(using formatter: OutputFormatter): (String, Str) = {
     import Filesystem.GitignoreStatus
     status match {
       case GitignoreStatus.Created =>
-        ("✅", "Created", formatter.success)
+        ("✅", formatter.success("Created"))
       case GitignoreStatus.AlreadyExistsWithExclusion =>
-        ("⚪", "Already exists", formatter.neutral)
+        ("⚪", formatter.neutral("Already exists"))
       case GitignoreStatus.Updated =>
-        ("🔄", "Updated", formatter.success)
+        ("🔄", formatter.success("Updated"))
     }
   }
 
+  private def formatUserGenerateStatus(
+      status: UserDevcontainerStatus
+  )(using formatter: OutputFormatter): (String, Str) =
+    status match {
+      case UserDevcontainerStatus.Written(fileSystemStatus) =>
+        formatGenerateStatus(fileSystemStatus)
+      case UserDevcontainerStatus.UpdatedWithoutUserConfig =>
+        ("🔄", formatter.success("Updated"))
+      case UserDevcontainerStatus.Skipped =>
+        ("◽️", formatter.muted("Skipped") ++ formatter.dim(" (no user config)"))
+    }
+
   private def formatGenerateStatus(
       status: Filesystem.FileSystemStatus
-  )(using formatter: OutputFormatter): (String, Str, Str => Str) = {
+  )(using formatter: OutputFormatter): (String, Str) = {
     import Filesystem.FileSystemStatus
     status match {
       case FileSystemStatus.Created =>
-        ("✅", "Created", formatter.success)
+        ("✅", formatter.success("Created"))
       case FileSystemStatus.AlreadyExists =>
-        ("🔄", "Updated", formatter.success)
+        ("🔄", formatter.success("Updated"))
     }
   }
 }

@@ -6,9 +6,9 @@ import com.gu.devenv.Utils.*
 import com.gu.devenv.modules.Modules
 import com.gu.devenv.modules.Modules.Module
 
-import java.nio.file.{NoSuchFileException, Path}
+import java.nio.file.{Files, NoSuchFileException, Path}
 import scala.language.implicitConversions
-import scala.util.Try
+import scala.util.{Success, Try}
 
 object Devenv {
 
@@ -16,9 +16,7 @@ object Devenv {
     *
     * The provided path is treated as the root .devcontainer directory where the following will be
     * created:
-    *   - user/ (for user-specific devcontainer with merged preferences)
-    *   - shared/ (for project-specific devcontainer that can be checked in)
-    *   - .gitignore (to exclude user directory)
+    *   - .gitignore (to exclude the user directory created by generate)
     *   - devenv.yaml (a 'blank' project-specific configuration file)
     */
   def init(devcontainerDir: Path, modules: List[Module]): Try[InitResult] = {
@@ -28,15 +26,11 @@ object Devenv {
       devcontainerStatus <- Filesystem.createDirIfNotExists(
         devEnvPaths.devcontainerDir
       )
-      userStatus      <- Filesystem.createDirIfNotExists(devEnvPaths.userDir)
-      sharedStatus    <- Filesystem.createDirIfNotExists(devEnvPaths.sharedDir)
       gitignoreStatus <- Filesystem.setupGitignore(devEnvPaths.gitignoreFile)
       devenvStatus    <- Filesystem.setupDevenv(devEnvPaths.devenvFile, modules)
       readmeStatus    <- Filesystem.setupReadme(devEnvPaths.readmeFile)
     } yield InitResult(
       devcontainerStatus,
-      userStatus,
-      sharedStatus,
       gitignoreStatus,
       devenvStatus,
       readmeStatus
@@ -45,6 +39,9 @@ object Devenv {
 
   /** Generates the devcontainer.json files for user-specific and shared configurations by merging
     * the project and user configurations.
+    *
+    * The user-specific file is only written when the user has a configuration file, or when the
+    * user-specific file already exists.
     *
     * Uses the provided paths to locate the .devcontainer directory and the user's configuration
     * file.
@@ -60,7 +57,7 @@ object Devenv {
     for {
       // stop if the devenv directory does not exist
       _ <- exitIf(
-        !java.nio.file.Files.exists(devEnvPaths.devenvFile),
+        !Files.exists(devEnvPaths.devenvFile),
         GenerateResult.NotInitialized
       )
       projectConfig <- Config.loadProjectConfig(devEnvPaths.devenvFile).liftF
@@ -80,9 +77,11 @@ object Devenv {
         resolvedModules,
         escapeHatch
       )
-      userDevcontainerStatus <- Filesystem
-        .updateFile(devEnvPaths.userDevcontainerFile, userJson)
-        .liftF[GenerateResult]
+      userDevcontainerStatus <- updateUserDevcontainer(
+        devEnvPaths.userDevcontainerFile,
+        userJson,
+        maybeUserConfig.isDefined
+      ).liftF[GenerateResult]
       sharedDevcontainerStatus <- Filesystem
         .updateFile(devEnvPaths.sharedDevcontainerFile, sharedJson)
         .liftF[GenerateResult]
@@ -114,7 +113,7 @@ object Devenv {
     for {
       // stop if the devenv directory does not exist
       _ <- exitIf(
-        !java.nio.file.Files.exists(devEnvPaths.devenvFile),
+        !Files.exists(devEnvPaths.devenvFile),
         CheckResult.NotInitialized
       )
       projectConfig <- Config.loadProjectConfig(devEnvPaths.devenvFile).liftF
@@ -152,4 +151,17 @@ object Devenv {
       maybeUserConfig.isDefined
     )
   }
+
+  private def updateUserDevcontainer(
+      path: Path,
+      json: String,
+      userConfigExists: Boolean
+  ): Try[UserDevcontainerStatus] =
+    if (userConfigExists) {
+      Filesystem.updateFile(path, json).map(UserDevcontainerStatus.Written(_))
+    } else if (Files.exists(path)) {
+      Filesystem.updateFile(path, json).map(_ => UserDevcontainerStatus.UpdatedWithoutUserConfig)
+    } else {
+      Success(UserDevcontainerStatus.Skipped)
+    }
 }
