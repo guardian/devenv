@@ -165,8 +165,10 @@ list.
     - Use `docker run -p 8080:8080` then access via devcontainer's forwarded ports
 - **`scala`** - Adds IDE plugins for Scala development (Scala plugin for both VS Code and IntelliJ) _and_ mounts docker
   volumes to provide persistent ivy and coursier caches. Disabled by default.
-- **`node`** - Adds IDE plugins for Node.js development (IntelliJ only; VS Code has built-in support). Disabled by
-  default.
+- **`node`** - Sets up the container for Node projects. Disabled by default. Requires the `mise` module.
+  - Adds the NodeJS plugin for IntelliJ 
+  - Mounts a docker volume for the project's root `node_modules`, so the container has its own copy.
+    Only needed for VS Code, where project files are shared between the container and host.
 
 ### Example
 
@@ -176,7 +178,7 @@ modules:
   - mise
   - github-copilot  # Sets up GitHub Copilot (IDE + CLI) and supporting tooling
   - scala  # Enable Scala IDE plugins
-  # - node  # Enable Node.js IDE plugins (if needed)
+  # - node  # Enable Node.js support (if needed)
   # - docker-in-docker  # Enable Docker-in-Docker (if needed)
 ```
 
