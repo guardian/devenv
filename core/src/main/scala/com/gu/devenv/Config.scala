@@ -174,21 +174,21 @@ object Config {
       maybeUserConfig: Option[UserConfig],
       modules: ResolvedModules,
       escapeHatch: Option[Json]
-  ): (String, String) = {
+  ): Try[(String, String)] = {
     val mergedUserConfig   = Config.mergeConfigs(projectConfig, maybeUserConfig)
     val userJson           = Config.configAsJson(mergedUserConfig, modules)
     val sharedJson         = Config.configAsJson(projectConfig, modules)
     val resolvedUserJson   = escapeHatch.fold(userJson)(userJson.deepMerge)
     val resolvedSharedJson = escapeHatch.fold(sharedJson)(sharedJson.deepMerge)
-    val finalUserJson      = Config.postProcessing(resolvedUserJson)
-    val finalSharedJson    = Config.postProcessing(resolvedSharedJson)
-
-    (finalUserJson.spaces2, finalSharedJson.spaces2)
+    for {
+      finalUserJson      <- Config.postProcessing(resolvedUserJson)
+      finalSharedJson    <- Config.postProcessing(resolvedSharedJson)
+    } yield (finalUserJson.spaces2, finalSharedJson.spaces2)
   }
 
   /** Changes to the final JSON, after the escape hatch is applied. */
-  private[devenv] def postProcessing(json: Json): Json =
-    withDefaultInitializeCommand(json).getOrElse(json)
+  private[devenv] def postProcessing(json: Json): Try[Json] =
+    withDefaultInitializeCommand(json).toTry
 
   /** Adds pulling the final `image` to `initializeCommand`, after the escape hatch is applied.
     *
@@ -222,7 +222,8 @@ object Config {
   private def appendCommand(existing: Option[LifecycleCommand], command: String): Json =
     existing match {
       case None                         => Json.fromString(command)
-      case Some(existing: String)       => Json.fromString(s"$existing && ($command)")
+      case Some(existing: String)       => 
+        Json.obj("escapeHatch" -> Json.fromString(existing).asJson, "pullImage" -> Json.fromString(command))
       case Some(existing: List[String]) =>
         Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
       case Some(existing: JsonObject) => existing.add("pullImage", Json.fromString(command)).asJson
