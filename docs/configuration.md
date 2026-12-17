@@ -50,8 +50,9 @@ choose a different size by adding its own `--shm-size` switch to `runArgs`, in w
 Devenv also sets `initializeCommand` to run `docker pull <image>` on the host before the container is created, so the
 container uses an up-to-date image. The image is read from the final config, so an escape hatch `image` is pulled
 instead of the default. If the pull fails, for example when offline, the locally cached image is used. If the escape
-hatch sets `initializeCommand`, the pull is added to it. A string command runs first and is followed by the pull. The
-array and object forms are turned into the object form, with the pull running in parallel as `pullImage`.
+hatch sets `initializeCommand`, the pull is added to it by turning it into the object form, so the pull runs in
+parallel as `pullImage`. A string or array command is kept under `escapeHatch`. Generation fails if the final config
+has no `image` or has an invalid `initializeCommand`.
 
 Apart from shared memory, containers use the container runtime's default resource allocation unless the project
 explicitly sets resource limits through `runArgs` or the escape hatch. With Docker Desktop, containers share the CPU

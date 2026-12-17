@@ -192,12 +192,15 @@ class ConfigTest
 
     "generates explicit project runArgs in both devcontainer files" in {
       val args                   = List("--memory=2g", "--cpus=2")
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test", runArgs = args),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        None
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test", runArgs = args),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -207,12 +210,15 @@ class ConfigTest
     }
 
     "defaults shm size in both devcontainer files" in {
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        None
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -223,12 +229,15 @@ class ConfigTest
 
     "lets the escape hatch override the shm size in both devcontainer files" in {
       val escapeHatch            = Json.obj("runArgs" -> Json.arr(Json.fromString("--shm-size=4g")))
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test", runArgs = List("--shm-size=1g")),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        Some(escapeHatch)
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test", runArgs = List("--shm-size=1g")),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -244,12 +253,15 @@ class ConfigTest
     val examplePull = Config.pullImageCommand("example/image:1")
 
     "pulls the default image without an escape hatch" in {
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        None
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -260,12 +272,15 @@ class ConfigTest
 
     "pulls the escape hatch image" in {
       val escapeHatch            = Json.obj("image" -> Json.fromString("example/image:1"))
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        Some(escapeHatch)
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -274,39 +289,77 @@ class ConfigTest
         .as[String] shouldBe Right(examplePull)
     }
 
-    "appends pulling the escape hatch image to the escape hatch initializeCommand" in {
+    "pulls the escape hatch image in parallel with the escape hatch initializeCommand" in {
       val escapeHatch = Json.obj(
         "image"             -> Json.fromString("example/image:1"),
         "initializeCommand" -> Json.fromString("echo hello")
       )
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        Some(escapeHatch)
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
       } parse(json).toOption.value.hcursor
         .downField("initializeCommand")
-        .as[String] shouldBe Right(s"echo hello && ($examplePull)")
+        .as[Json] shouldBe Right(
+        Json.obj(
+          "escapeHatch" -> Json.fromString("echo hello"),
+          "pullImage"   -> Json.fromString(examplePull)
+        )
+      )
     }
 
-    "appends pulling the default image to the escape hatch initializeCommand" in {
+    "pulls the default image in parallel with the escape hatch initializeCommand" in {
       val escapeHatch            = Json.obj("initializeCommand" -> Json.fromString("echo hello"))
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        Some(escapeHatch)
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
       } parse(json).toOption.value.hcursor
         .downField("initializeCommand")
-        .as[String] shouldBe Right(s"echo hello && ($defaultPull)")
+        .as[Json] shouldBe Right(
+        Json.obj(
+          "escapeHatch" -> Json.fromString("echo hello"),
+          "pullImage"   -> Json.fromString(defaultPull)
+        )
+      )
+    }
+
+    "fails when the escape hatch removes the image" in {
+      Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(Json.obj("image" -> Json.Null))
+        )
+        .isFailure shouldBe true
+    }
+
+    "fails when the escape hatch initializeCommand is invalid" in {
+      Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(Json.obj("initializeCommand" -> Json.fromInt(1)))
+        )
+        .isFailure shouldBe true
     }
   }
 
@@ -346,13 +399,6 @@ class ConfigTest
     "fails when there is no image" in {
       val json = Json.obj("name" -> Json.fromString("test"))
       Config.withDefaultInitializeCommand(json).isLeft shouldBe true
-    }
-  }
-
-  "postProcessing" - {
-    "leaves the JSON unchanged when there is no image" in {
-      val json = Json.obj("name" -> Json.fromString("test"))
-      Config.postProcessing(json) shouldBe json
     }
   }
 

@@ -181,18 +181,21 @@ object Config {
     val resolvedUserJson   = escapeHatch.fold(userJson)(userJson.deepMerge)
     val resolvedSharedJson = escapeHatch.fold(sharedJson)(sharedJson.deepMerge)
     for {
-      finalUserJson      <- Config.postProcessing(resolvedUserJson)
-      finalSharedJson    <- Config.postProcessing(resolvedSharedJson)
+      finalUserJson   <- Config.postProcessing(resolvedUserJson)
+      finalSharedJson <- Config.postProcessing(resolvedSharedJson)
     } yield (finalUserJson.spaces2, finalSharedJson.spaces2)
   }
 
-  /** Changes to the final JSON, after the escape hatch is applied. */
+  /** Changes to the final JSON, after the escape hatch is applied.
+    *
+    * Fails if the final JSON has no `image` or has an invalid `initializeCommand`.
+    */
   private[devenv] def postProcessing(json: Json): Try[Json] =
     withDefaultInitializeCommand(json).toTry
 
   /** Adds pulling the final `image` to `initializeCommand`, after the escape hatch is applied.
     *
-    * The pull is appended to any escape hatch `initializeCommand`. This runs on the host, so it
+    * The pull is added to any escape hatch `initializeCommand`. This runs on the host, so it
     * doesn't use the in-container logging from [[combineCommands]].
     */
   private[devenv] def withDefaultInitializeCommand(json: Json): Decoder.Result[Json] =
@@ -216,14 +219,14 @@ object Config {
       .or(Decoder[List[String]].map[LifecycleCommand](identity))
       .or(Decoder[JsonObject].map[LifecycleCommand](identity))
 
-  /** A string command runs before `command`. The array and object forms can't be chained in a
-    * shell, so they become object form, which runs `command` in parallel.
+  /** Any existing command becomes object form, which runs `command` in parallel with it. The string
+    * and array forms are kept under `escapeHatch`.
     */
   private def appendCommand(existing: Option[LifecycleCommand], command: String): Json =
     existing match {
-      case None                         => Json.fromString(command)
-      case Some(existing: String)       => 
-        Json.obj("escapeHatch" -> Json.fromString(existing).asJson, "pullImage" -> Json.fromString(command))
+      case None                   => Json.fromString(command)
+      case Some(existing: String) =>
+        Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
       case Some(existing: List[String]) =>
         Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
       case Some(existing: JsonObject) => existing.add("pullImage", Json.fromString(command)).asJson
