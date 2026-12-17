@@ -148,7 +148,7 @@ That Dockerfile could then specify any base image and manipulate it as desired.
 
 Devenv treats `initializeCommand` differently from other properties. It uses it to run `docker pull <image>` on the
 host before the container build. This means that rebuilding a container picks up the latest version of the image,
-which makes it a practical way to get security updates in a container. The `docker pull` call is not blocking, however. If 
+which makes it a practical way to get security updates. The `docker pull` call is not blocking, however. If 
 it fails, the build will proceed using a locally cached image.
 
 When you use the escape hatch:
