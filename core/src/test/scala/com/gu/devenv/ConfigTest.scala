@@ -245,7 +245,6 @@ class ConfigTest
         List("--shm-size=4g")
       )
     }
-
   }
 
   "initializeCommand" - {
