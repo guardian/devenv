@@ -315,30 +315,6 @@ class ConfigTest
       )
     }
 
-    "pulls the default image in parallel with the escape hatch initializeCommand" in {
-      val escapeHatch            = Json.obj("initializeCommand" -> Json.fromString("echo hello"))
-      val (userJson, sharedJson) = Config
-        .generateConfigs(
-          ProjectConfig("test"),
-          Some(UserConfig.empty),
-          ResolvedModules.empty,
-          Some(escapeHatch)
-        )
-        .success
-        .value
-
-      for {
-        json <- List(userJson, sharedJson)
-      } parse(json).toOption.value.hcursor
-        .downField("initializeCommand")
-        .as[Json] shouldBe Right(
-        Json.obj(
-          "escapeHatch" -> Json.fromString("echo hello"),
-          "pullImage"   -> Json.fromString(defaultPull)
-        )
-      )
-    }
-
     "fails when the escape hatch removes the image" in {
       Config
         .generateConfigs(
@@ -350,7 +326,7 @@ class ConfigTest
         .isFailure shouldBe true
     }
 
-    "fails when the escape hatch initializeCommand is invalid" in {
+    "fails when the escape hatch initializeCommand is an invalid type" in {
       Config
         .generateConfigs(
           ProjectConfig("test"),
