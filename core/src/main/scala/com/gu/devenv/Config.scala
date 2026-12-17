@@ -189,10 +189,8 @@ object Config {
   private[devenv] def postProcessing(json: Json): Try[Json] =
     injectDockerPullIntoInitializeCommand(json).toTry
 
-  /** Adds pulling the final `image` to `initializeCommand`
-    *
-    * The pull is added to any escape hatch `initializeCommand`. This runs on the host, so it
-    * doesn't use the in-container logging from [[combineCommands]].
+  /** This uses the resolved image id and also the resolved `initializeCommand` properties, which
+    * may have been escaped hatched by the user in a number of different ways.
     */
   private[devenv] def injectDockerPullIntoInitializeCommand(json: Json): Decoder.Result[Json] =
     for {
@@ -202,15 +200,18 @@ object Config {
       Json.obj("initializeCommand" -> appendCommand(initializeCommand, pullImageCommand(image)))
     )
 
-  /** Exiting 1 here makes the dev container fail to boot, so we exit 0 in all circumstances,
-    * which effectively makes the docker pull call non-blocking.
+  /** The intended behaviour is for docker pull to not block a dev container build if it fails, so
+    * we absorb the exit code (error messages from docker pull remain in the logs).
+    *
+    * Whatever the value of this string is, it will be printed verbatim in the logs, so we will be
+    * able to see clearly which image was pulled and any error or warnings.
     */
   private[devenv] def pullImageCommand(image: String): String =
     s"docker pull $image || true"
 
-  /** The types the devcontainer spec allows for lifecycle commands, such as `initializeCommand`. 
-    * 
-    *  See https://github.com/devcontainers/spec/blob/main/schemas/devContainer.base.schema.json
+  /** The types the devcontainer spec allows for lifecycle commands, such as `initializeCommand`.
+    *
+    * See https://github.com/devcontainers/spec/blob/main/schemas/devContainer.base.schema.json
     */
   private type LifecycleCommand = String | List[String] | JsonObject
 
@@ -220,8 +221,8 @@ object Config {
       .or(Decoder[List[String]].map[LifecycleCommand](identity))
       .or(Decoder[JsonObject].map[LifecycleCommand](identity))
 
-  /** We want to run the docker pull in addition to any commands specified by the user in the escape hatch,
-   * so we always append the command.
+  /** We want to run the docker pull in addition to any commands specified by the user in the escape
+    * hatch, so we always append the command.
     */
   private def appendCommand(existing: Option[LifecycleCommand], command: String): Json =
     existing match {
