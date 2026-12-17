@@ -371,7 +371,7 @@ class ConfigTest
         "initializeCommand" -> List("echo", "hello").asJson
       )
       Config
-        .withDefaultInitializeCommand(json)
+        .injectDockerPull(json)
         .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
         Json.obj(
           "escapeHatch" -> List("echo", "hello").asJson,
@@ -386,7 +386,7 @@ class ConfigTest
         "initializeCommand" -> Json.obj("hello" -> Json.fromString("echo hello"))
       )
       Config
-        .withDefaultInitializeCommand(json)
+        .injectDockerPull(json)
         .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
         Json.obj(
           "hello"     -> Json.fromString("echo hello"),
@@ -397,7 +397,7 @@ class ConfigTest
 
     "fails when there is no image" in {
       val json = Json.obj("name" -> Json.fromString("test"))
-      Config.withDefaultInitializeCommand(json).isLeft shouldBe true
+      Config.injectDockerPull(json).isLeft shouldBe true
     }
   }
 
