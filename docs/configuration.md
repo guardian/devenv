@@ -47,6 +47,10 @@ tools such as headless browsers. Devenv does this by adding `--shm-size=512m` to
 choose a different size by adding its own `--shm-size` switch to `runArgs`, in which case devenv leaves the project's
 `runArgs` unchanged. Setting `runArgs` in the escape hatch replaces the whole list, including the default.
 
+Devenv also sets `initializeCommand` to run `docker pull <image>` on the host before the container is created, so the
+container uses an up-to-date image. If the pull fails, for example when offline, the locally cached image is used. See
+[`initializeCommand` Handling](#initializecommand-handling) for how this interacts with escape hatch overrides.
+
 Apart from shared memory, containers use the container runtime's default resource allocation unless the project
 explicitly sets resource limits through `runArgs` or the escape hatch. With Docker Desktop, containers share the CPU
 and memory allocated to Docker Desktop in its Resources settings.
@@ -139,6 +143,19 @@ Or to override with a build pointing at a local Dockerfile at `.devcontainer/use
 ```
 
 That Dockerfile could then specify any base image and manipulate it as desired.
+
+### `initializeCommand` Handling
+
+Devenv treats `initializeCommand` differently from other properties. It uses it to run `docker pull <image>` on the
+host before the container build. This means that rebuilding a container picks up the latest version of the image,
+which makes it a practical way to get security updates. The `docker pull` call is not blocking, however. If 
+it fails, the build will proceed using a locally cached image.
+
+When you use the escape hatch:
+
+- If you override `image`, devenv pulls your image instead of the default.
+- If you set `initializeCommand`, your command and the `docker pull` both run, in parallel.
+- If you set an invalid `initializeCommand`, `devenv generate` will fail.
 
 ## Modules
 

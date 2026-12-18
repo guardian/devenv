@@ -72,14 +72,16 @@ object Devenv {
       resolvedModules <- Modules
         .resolveModules(projectConfig.modules, modules)
         .orExit(GenerateResult.InvalidModules.apply)
-      maybeUserConfig <- Config.loadUserConfig(userPaths.devenvConf).liftF
-      escapeHatch     <- Config.loadEscapeHatch(devEnvPaths.escapeHatch).liftF
-      (userJson, sharedJson) = Config.generateConfigs(
-        projectConfig,
-        maybeUserConfig,
-        resolvedModules,
-        escapeHatch
-      )
+      maybeUserConfig        <- Config.loadUserConfig(userPaths.devenvConf).liftF
+      escapeHatch            <- Config.loadEscapeHatch(devEnvPaths.escapeHatch).liftF
+      (userJson, sharedJson) <- Config
+        .generateConfigs(
+          projectConfig,
+          maybeUserConfig,
+          resolvedModules,
+          escapeHatch
+        )
+        .liftF
       userDevcontainerStatus <- Filesystem
         .updateFile(devEnvPaths.userDevcontainerFile, userJson)
         .liftF[GenerateResult]
@@ -128,12 +130,14 @@ object Devenv {
         .orExit(CheckResult.InvalidModules.apply)
       maybeUserConfig <- Config.loadUserConfig(userPaths.devenvConf).liftF
       escapeHatch     <- Config.loadEscapeHatch(devEnvPaths.escapeHatch).liftF
-      (expectedUserJson, expectedSharedJson) = Config.generateConfigs(
-        projectConfig,
-        maybeUserConfig,
-        resolvedModules,
-        escapeHatch
-      )
+      (expectedUserJson, expectedSharedJson) <- Config
+        .generateConfigs(
+          projectConfig,
+          maybeUserConfig,
+          resolvedModules,
+          escapeHatch
+        )
+        .liftF
       actualUserJson <- Filesystem
         .readFile(devEnvPaths.userDevcontainerFile)
         .map(Some(_))

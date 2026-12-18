@@ -3,6 +3,7 @@ package com.gu.devenv
 import com.gu.devenv.modules.Modules.ResolvedModules
 import io.circe.Json
 import io.circe.parser.parse
+import io.circe.syntax.*
 import org.scalatest.freespec.AnyFreeSpec
 import org.scalatest.matchers.should.Matchers
 import org.scalatest.{OptionValues, TryValues}
@@ -191,12 +192,15 @@ class ConfigTest
 
     "generates explicit project runArgs in both devcontainer files" in {
       val args                   = List("--memory=2g", "--cpus=2")
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test", runArgs = args),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        None
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test", runArgs = args),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -206,12 +210,15 @@ class ConfigTest
     }
 
     "defaults shm size in both devcontainer files" in {
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test"),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        None
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
@@ -222,18 +229,151 @@ class ConfigTest
 
     "lets the escape hatch override the shm size in both devcontainer files" in {
       val escapeHatch            = Json.obj("runArgs" -> Json.arr(Json.fromString("--shm-size=4g")))
-      val (userJson, sharedJson) = Config.generateConfigs(
-        ProjectConfig("test", runArgs = List("--shm-size=1g")),
-        Some(UserConfig.empty),
-        ResolvedModules.empty,
-        Some(escapeHatch)
-      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test", runArgs = List("--shm-size=1g")),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
 
       for {
         json <- List(userJson, sharedJson)
       } parse(json).toOption.value.hcursor.downField("runArgs").as[List[String]] shouldBe Right(
         List("--shm-size=4g")
       )
+    }
+  }
+
+  "initializeCommand" - {
+    val defaultPull = Config.pullImageCommand(Config.fixedImage)
+    val examplePull = Config.pullImageCommand("example/image:1")
+
+    "pulls the default image without an escape hatch" in {
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          None
+        )
+        .success
+        .value
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(defaultPull)
+    }
+
+    "pulls the escape hatch image" in {
+      val escapeHatch            = Json.obj("image" -> Json.fromString("example/image:1"))
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[String] shouldBe Right(examplePull)
+    }
+
+    "pulls the escape hatch image in parallel with the escape hatch initializeCommand" in {
+      val escapeHatch = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> Json.fromString("echo hello")
+      )
+      val (userJson, sharedJson) = Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(escapeHatch)
+        )
+        .success
+        .value
+
+      for {
+        json <- List(userJson, sharedJson)
+      } parse(json).toOption.value.hcursor
+        .downField("initializeCommand")
+        .as[Json] shouldBe Right(
+        Json.obj(
+          "escapeHatch" -> Json.fromString("echo hello"),
+          "pullImage"   -> Json.fromString(examplePull)
+        )
+      )
+    }
+
+    "fails when the escape hatch removes the image" in {
+      Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(Json.obj("image" -> Json.Null))
+        )
+        .isFailure shouldBe true
+    }
+
+    "fails when the escape hatch initializeCommand is an invalid type" in {
+      Config
+        .generateConfigs(
+          ProjectConfig("test"),
+          Some(UserConfig.empty),
+          ResolvedModules.empty,
+          Some(Json.obj("initializeCommand" -> Json.fromInt(1)))
+        )
+        .isFailure shouldBe true
+    }
+  }
+
+  "withDefaultInitializeCommand" - {
+    val pull = Config.pullImageCommand("example/image:1")
+
+    "runs the pull in parallel with an array initializeCommand" in {
+      val json = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> List("echo", "hello").asJson
+      )
+      Config
+        .injectDockerPullIntoInitializeCommand(json)
+        .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
+        Json.obj(
+          "escapeHatch" -> List("echo", "hello").asJson,
+          "pullImage"   -> Json.fromString(pull)
+        )
+      )
+    }
+
+    "runs the pull in parallel with an object initializeCommand" in {
+      val json = Json.obj(
+        "image"             -> Json.fromString("example/image:1"),
+        "initializeCommand" -> Json.obj("hello" -> Json.fromString("echo hello"))
+      )
+      Config
+        .injectDockerPullIntoInitializeCommand(json)
+        .flatMap(_.hcursor.downField("initializeCommand").as[Json]) shouldBe Right(
+        Json.obj(
+          "hello"     -> Json.fromString("echo hello"),
+          "pullImage" -> Json.fromString(pull)
+        )
+      )
+    }
+
+    "fails when there is no image" in {
+      val json = Json.obj("name" -> Json.fromString("test"))
+      Config.injectDockerPullIntoInitializeCommand(json).isLeft shouldBe true
     }
   }
 

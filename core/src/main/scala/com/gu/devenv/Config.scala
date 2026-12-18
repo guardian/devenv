@@ -6,7 +6,7 @@ import io.circe.generic.extras.Configuration
 import io.circe.generic.extras.auto.*
 import io.circe.syntax.*
 import io.circe.yaml.scalayaml.parser
-import io.circe.{Json, JsonObject}
+import io.circe.{Decoder, Json, JsonObject}
 
 import java.nio.file.Path
 import scala.util.Try
@@ -174,15 +174,65 @@ object Config {
       maybeUserConfig: Option[UserConfig],
       modules: ResolvedModules,
       escapeHatch: Option[Json]
-  ): (String, String) = {
+  ): Try[(String, String)] = {
     val mergedUserConfig   = Config.mergeConfigs(projectConfig, maybeUserConfig)
     val userJson           = Config.configAsJson(mergedUserConfig, modules)
     val sharedJson         = Config.configAsJson(projectConfig, modules)
     val resolvedUserJson   = escapeHatch.fold(userJson)(userJson.deepMerge)
     val resolvedSharedJson = escapeHatch.fold(sharedJson)(sharedJson.deepMerge)
-
-    (resolvedUserJson.spaces2, resolvedSharedJson.spaces2)
+    for {
+      finalUserJson   <- Config.postProcessing(resolvedUserJson)
+      finalSharedJson <- Config.postProcessing(resolvedSharedJson)
+    } yield (finalUserJson.spaces2, finalSharedJson.spaces2)
   }
+
+  private[devenv] def postProcessing(json: Json): Try[Json] =
+    injectDockerPullIntoInitializeCommand(json).toTry
+
+  /** This uses the resolved image id and also the resolved `initializeCommand` properties, which
+    * may have been escaped hatched by the user in a number of different ways.
+    */
+  private[devenv] def injectDockerPullIntoInitializeCommand(json: Json): Decoder.Result[Json] =
+    for {
+      image             <- json.hcursor.downField("image").as[String]
+      initializeCommand <- json.hcursor.downField("initializeCommand").as[Option[LifecycleCommand]]
+    } yield json.deepMerge(
+      Json.obj("initializeCommand" -> appendCommand(initializeCommand, pullImageCommand(image)))
+    )
+
+  /** The intended behaviour is for docker pull to not block a dev container build if it fails, so
+    * we absorb the exit code (error messages from docker pull remain in the logs).
+    *
+    * Whatever the value of this string is, it will be printed verbatim in the logs, so we will be
+    * able to see clearly which image was pulled and any error or warnings.
+    */
+  private[devenv] def pullImageCommand(image: String): String =
+    s"docker pull $image || true"
+
+  /** The types the devcontainer spec allows for lifecycle commands, such as `initializeCommand`.
+    *
+    * See https://github.com/devcontainers/spec/blob/main/schemas/devContainer.base.schema.json
+    */
+  private type LifecycleCommand = String | List[String] | JsonObject
+
+  private given Decoder[LifecycleCommand] =
+    Decoder[String]
+      .map[LifecycleCommand](identity)
+      .or(Decoder[List[String]].map[LifecycleCommand](identity))
+      .or(Decoder[JsonObject].map[LifecycleCommand](identity))
+
+  /** We want to run the docker pull in addition to any commands specified by the user in the escape
+    * hatch, so we always append the command.
+    */
+  private def appendCommand(existing: Option[LifecycleCommand], command: String): Json =
+    existing match {
+      case None                   => Json.fromString(command)
+      case Some(existing: String) =>
+        Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
+      case Some(existing: List[String]) =>
+        Json.obj("escapeHatch" -> existing.asJson, "pullImage" -> Json.fromString(command))
+      case Some(existing: JsonObject) => existing.add("pullImage", Json.fromString(command)).asJson
+    }
 
   /** Compares the expected devcontainer.json content with the actual discovered content.
     *
