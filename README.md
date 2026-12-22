@@ -37,9 +37,10 @@ plugins:
     - "com.mallowigi"
 ```
 
-devenv will generate two devcontainer.json files:
+devenv will generate two devcontainer.json files and one devcontainer-lock.json if you use features:
 - `.devcontainer/shared/devcontainer.json` - with project settings only (checked into the repository)
 - `.devcontainer/user/devcontainer.json` - project settings merged with your personal preferences (excluded via .gitignore)
+- `.devcontainer/shared/devcontainer-lock.json` - If you use features in project settings e.g. [docker-in-docker](https://github.com/guardian/devenv/blob/8cab00029ec1bbe34295e642a7251199cca125e1/.devcontainer/shared/devcontainer.json#L25).
 
 You can then use your IDE (VSCode or IntelliJ) to launch into the `user` configuration for a fully personalised development environment, or the `shared` configuration for a standard project setup.
 
