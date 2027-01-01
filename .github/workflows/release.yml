@@ -66,7 +66,7 @@ jobs:
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: Setup Java and sbt
-      uses: guardian/setup-scala@56ec952f11409b28f4f7ae8d442e4d6deb87fc68 # v2.0.1
+      uses: guardian/setup-scala@a56ffbd38d33f7a8afb995c8f43c5e0d0b9e06fa # v2.0.2
 
     - name: Read GraalVM version from tool-versions
       id: graalvm-version
@@ -79,7 +79,7 @@ jobs:
         fi
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-    - uses: graalvm/setup-graalvm@60e76998d25690099182b796e99b8804da582d90 # v1.6.10
+    - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
       with:
         version: ${{ steps.graalvm-version.outputs.version }}
         distribution: 'graalvm'
@@ -229,7 +229,7 @@ jobs:
         path: .
 
     - name: Create GitHub Release
-      uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+      uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
       with:
         tag_name: ${{ needs.generate-version.outputs.version }}
         name: devenv ${{ needs.generate-version.outputs.version }}
